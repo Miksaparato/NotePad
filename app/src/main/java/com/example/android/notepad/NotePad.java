@@ -150,5 +150,84 @@ public final class NotePad {
          * <P>Type: INTEGER (long from System.curentTimeMillis())</P>
          */
         public static final String COLUMN_NAME_MODIFICATION_DATE = "modified";
+
+        /**
+         * Column name for the category this note belongs to. 0 means "uncategorized".
+         * <P>Type: INTEGER</P>
+         */
+        public static final String COLUMN_NAME_CATEGORY_ID = "category_id";
+
+        /**
+         * Column name for the note type (see {@link #TYPE_TEXT} etc.)
+         * <P>Type: INTEGER</P>
+         */
+        public static final String COLUMN_NAME_TYPE = "note_type";
+
+        /**
+         * Column name for the checklist payload (JSON array of {"text":...,"done":...})
+         * <P>Type: TEXT</P>
+         */
+        public static final String COLUMN_NAME_CHECK_ITEMS = "check_items";
+
+        /**
+         * Column name for an attached image (path relative to the app's files dir)
+         * <P>Type: TEXT</P>
+         */
+        public static final String COLUMN_NAME_MEDIA_PATH = "media_path";
+
+        /**
+         * Column name for this note's background theme index.
+         * <P>Type: INTEGER (0 = default cream background)</P>
+         */
+        public static final String COLUMN_NAME_BACKGROUND = "background";
+
+        /**
+         * 纯文本笔记
+         */
+        public static final int TYPE_TEXT = 0;
+
+        /**
+         * 待办清单笔记
+         */
+        public static final int TYPE_CHECKLIST = 1;
+
+        /**
+         * 图片笔记
+         */
+        public static final int TYPE_IMAGE = 2;
+    }
+
+    /**
+     * Categories table contract
+     */
+    public static final class Categories implements BaseColumns {
+
+        private Categories() {}
+
+        public static final String TABLE_NAME = "categories";
+
+        private static final String SCHEME = "content://";
+        private static final String PATH_CATEGORIES = "/categories";
+        private static final String PATH_CATEGORY_ID = "/categories/";
+
+        public static final int CATEGORY_ID_PATH_POSITION = 1;
+
+        public static final Uri CONTENT_URI = Uri.parse(SCHEME + AUTHORITY + PATH_CATEGORIES);
+        public static final Uri CONTENT_ID_URI_BASE = Uri.parse(SCHEME + AUTHORITY + PATH_CATEGORY_ID);
+        public static final Uri CONTENT_ID_URI_PATTERN = Uri.parse(SCHEME + AUTHORITY + PATH_CATEGORY_ID + "/#");
+
+        public static final String CONTENT_TYPE = "vnd.android.cursor.dir/vnd.google.note.category";
+        public static final String CONTENT_ITEM_TYPE = "vnd.android.cursor.item/vnd.google.note.category";
+
+        public static final String DEFAULT_SORT_ORDER = "sort_order ASC, _id ASC";
+
+        public static final String COLUMN_NAME_NAME = "name";
+        public static final String COLUMN_NAME_COLOR = "color";
+        public static final String COLUMN_NAME_SORT = "sort_order";
+
+        /**
+         * 未分类笔记所使用的分类 id（不会存在于分类表中）
+         */
+        public static final long UNCATEGORIZED_ID = 0L;
     }
 }

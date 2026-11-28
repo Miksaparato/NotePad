@@ -16,17 +16,13 @@
 
 package com.example.android.notepad;
 
-import com.example.android.notepad.NotePad;
-
 import android.content.ClipDescription;
 import android.content.ContentProvider;
 import android.content.ContentUris;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.UriMatcher;
-import android.content.ContentProvider.PipeDataWriter;
 import android.content.res.AssetFileDescriptor;
-import android.content.res.Resources;
 import android.database.Cursor;
 import android.database.SQLException;
 import android.database.sqlite.SQLiteDatabase;
@@ -49,9 +45,10 @@ import java.util.HashMap;
 
 /**
  * Provides access to a database of notes. Each note has a title, the note
- * itself, a creation date and a modified data.
+ * itself, a creation date, a modification date, a category and a type
+ * (plain text / checklist / image).
  */
-public class NotePadProvider extends ContentProvider implements PipeDataWriter<Cursor> {
+public class NotePadProvider extends ContentProvider implements ContentProvider.PipeDataWriter<Cursor> {
     // Used for debugging and logging
     private static final String TAG = "NotePadProvider";
 
@@ -61,14 +58,19 @@ public class NotePadProvider extends ContentProvider implements PipeDataWriter<C
     private static final String DATABASE_NAME = "note_pad.db";
 
     /**
-     * The database version
+     * The database version. Version 3 adds categories and media/type columns.
      */
-    private static final int DATABASE_VERSION = 2;
+    private static final int DATABASE_VERSION = 4;
 
     /**
-     * A projection map used to select columns from the database
+     * A projection map used to select columns from the notes table
      */
     private static HashMap<String, String> sNotesProjectionMap;
+
+    /**
+     * A projection map used to select columns from the categories table
+     */
+    private static HashMap<String, String> sCategoriesProjectionMap;
 
     /**
      * A projection map used to select columns from the database
@@ -98,6 +100,12 @@ public class NotePadProvider extends ContentProvider implements PipeDataWriter<C
 
     // The incoming URI matches the Live Folder URI pattern
     private static final int LIVE_FOLDER_NOTES = 3;
+
+    // The incoming URI matches the Categories URI pattern
+    private static final int CATEGORIES = 4;
+
+    // The incoming URI matches the Category ID URI pattern
+    private static final int CATEGORY_ID = 5;
 
     /**
      * A UriMatcher instance
@@ -130,6 +138,10 @@ public class NotePadProvider extends ContentProvider implements PipeDataWriter<C
         // live folder operation
         sUriMatcher.addURI(NotePad.AUTHORITY, "live_folders/notes", LIVE_FOLDER_NOTES);
 
+        // Categories collection and single category
+        sUriMatcher.addURI(NotePad.AUTHORITY, "categories", CATEGORIES);
+        sUriMatcher.addURI(NotePad.AUTHORITY, "categories/#", CATEGORY_ID);
+
         /*
          * Creates and initializes a projection map that returns all columns
          */
@@ -138,23 +150,32 @@ public class NotePadProvider extends ContentProvider implements PipeDataWriter<C
         // given a string. The two are usually equal.
         sNotesProjectionMap = new HashMap<String, String>();
 
-        // Maps the string "_ID" to the column name "_ID"
         sNotesProjectionMap.put(NotePad.Notes._ID, NotePad.Notes._ID);
-
-        // Maps "title" to "title"
         sNotesProjectionMap.put(NotePad.Notes.COLUMN_NAME_TITLE, NotePad.Notes.COLUMN_NAME_TITLE);
-
-        // Maps "note" to "note"
         sNotesProjectionMap.put(NotePad.Notes.COLUMN_NAME_NOTE, NotePad.Notes.COLUMN_NAME_NOTE);
-
-        // Maps "created" to "created"
         sNotesProjectionMap.put(NotePad.Notes.COLUMN_NAME_CREATE_DATE,
                 NotePad.Notes.COLUMN_NAME_CREATE_DATE);
-
-        // Maps "modified" to "modified"
         sNotesProjectionMap.put(
                 NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE,
                 NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE);
+        sNotesProjectionMap.put(NotePad.Notes.COLUMN_NAME_CATEGORY_ID,
+                NotePad.Notes.COLUMN_NAME_CATEGORY_ID);
+        sNotesProjectionMap.put(NotePad.Notes.COLUMN_NAME_TYPE, NotePad.Notes.COLUMN_NAME_TYPE);
+        sNotesProjectionMap.put(NotePad.Notes.COLUMN_NAME_CHECK_ITEMS,
+                NotePad.Notes.COLUMN_NAME_CHECK_ITEMS);
+        sNotesProjectionMap.put(NotePad.Notes.COLUMN_NAME_MEDIA_PATH,
+                NotePad.Notes.COLUMN_NAME_MEDIA_PATH);
+        sNotesProjectionMap.put(NotePad.Notes.COLUMN_NAME_BACKGROUND,
+                NotePad.Notes.COLUMN_NAME_BACKGROUND);
+
+        sCategoriesProjectionMap = new HashMap<String, String>();
+        sCategoriesProjectionMap.put(NotePad.Categories._ID, NotePad.Categories._ID);
+        sCategoriesProjectionMap.put(NotePad.Categories.COLUMN_NAME_NAME,
+                NotePad.Categories.COLUMN_NAME_NAME);
+        sCategoriesProjectionMap.put(NotePad.Categories.COLUMN_NAME_COLOR,
+                NotePad.Categories.COLUMN_NAME_COLOR);
+        sCategoriesProjectionMap.put(NotePad.Categories.COLUMN_NAME_SORT,
+                NotePad.Categories.COLUMN_NAME_SORT);
 
         /*
          * Creates an initializes a projection map for handling Live Folders
@@ -191,34 +212,183 @@ public class NotePadProvider extends ContentProvider implements PipeDataWriter<C
         */
        @Override
        public void onCreate(SQLiteDatabase db) {
-           db.execSQL("CREATE TABLE " + NotePad.Notes.TABLE_NAME + " ("
+           createTables(db);
+
+           // 首次创建时写入内置分类，让用户开箱即用
+           seedCategories(db);
+           seedSampleNotes(db);
+       }
+
+       /**
+        * 从旧版本升级时保留已有笔记，只补充新表与新字段。
+        */
+       @Override
+       public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
+           Log.w(TAG, "Upgrading database from version " + oldVersion + " to "
+                   + newVersion + ", keeping existing notes");
+
+           createTables(db);
+
+           ensureColumn(db, NotePad.Notes.TABLE_NAME, NotePad.Notes.COLUMN_NAME_CATEGORY_ID,
+                   "INTEGER DEFAULT 0");
+           ensureColumn(db, NotePad.Notes.TABLE_NAME, NotePad.Notes.COLUMN_NAME_TYPE,
+                   "INTEGER DEFAULT 0");
+           ensureColumn(db, NotePad.Notes.TABLE_NAME, NotePad.Notes.COLUMN_NAME_CHECK_ITEMS,
+                   "TEXT");
+           ensureColumn(db, NotePad.Notes.TABLE_NAME, NotePad.Notes.COLUMN_NAME_MEDIA_PATH,
+                   "TEXT");
+           ensureColumn(db, NotePad.Notes.TABLE_NAME, NotePad.Notes.COLUMN_NAME_BACKGROUND,
+                   "INTEGER DEFAULT 0");
+
+           seedCategories(db);
+
+           db.execSQL("UPDATE " + NotePad.Notes.TABLE_NAME + " SET "
+                   + NotePad.Notes.COLUMN_NAME_CATEGORY_ID + "=0 WHERE "
+                   + NotePad.Notes.COLUMN_NAME_CATEGORY_ID + " IS NULL");
+           db.execSQL("UPDATE " + NotePad.Notes.TABLE_NAME + " SET "
+                   + NotePad.Notes.COLUMN_NAME_TYPE + "=0 WHERE "
+                   + NotePad.Notes.COLUMN_NAME_TYPE + " IS NULL");
+           db.execSQL("UPDATE " + NotePad.Notes.TABLE_NAME + " SET "
+                   + NotePad.Notes.COLUMN_NAME_CHECK_ITEMS + "='[]' WHERE "
+                   + NotePad.Notes.COLUMN_NAME_CHECK_ITEMS + " IS NULL");
+       }
+
+       private void createTables(SQLiteDatabase db) {
+           db.execSQL("CREATE TABLE IF NOT EXISTS " + NotePad.Notes.TABLE_NAME + " ("
                    + NotePad.Notes._ID + " INTEGER PRIMARY KEY,"
                    + NotePad.Notes.COLUMN_NAME_TITLE + " TEXT,"
                    + NotePad.Notes.COLUMN_NAME_NOTE + " TEXT,"
                    + NotePad.Notes.COLUMN_NAME_CREATE_DATE + " INTEGER,"
-                   + NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE + " INTEGER"
+                   + NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE + " INTEGER,"
+                   + NotePad.Notes.COLUMN_NAME_CATEGORY_ID + " INTEGER DEFAULT 0,"
+                   + NotePad.Notes.COLUMN_NAME_TYPE + " INTEGER DEFAULT 0,"
+                   + NotePad.Notes.COLUMN_NAME_CHECK_ITEMS + " TEXT,"
+                   + NotePad.Notes.COLUMN_NAME_MEDIA_PATH + " TEXT,"
+                   + NotePad.Notes.COLUMN_NAME_BACKGROUND + " INTEGER DEFAULT 0"
+                   + ");");
+
+           db.execSQL("CREATE TABLE IF NOT EXISTS " + NotePad.Categories.TABLE_NAME + " ("
+                   + NotePad.Categories._ID + " INTEGER PRIMARY KEY,"
+                   + NotePad.Categories.COLUMN_NAME_NAME + " TEXT,"
+                   + NotePad.Categories.COLUMN_NAME_COLOR + " INTEGER,"
+                   + NotePad.Categories.COLUMN_NAME_SORT + " INTEGER"
                    + ");");
        }
 
+       private void ensureColumn(SQLiteDatabase db, String table, String column, String type) {
+           Cursor cursor = null;
+           boolean found = false;
+           try {
+               cursor = db.rawQuery("PRAGMA table_info(" + table + ")", null);
+               int nameIndex = cursor.getColumnIndex("name");
+               while (cursor.moveToNext()) {
+                   if (column.equalsIgnoreCase(cursor.getString(nameIndex))) {
+                       found = true;
+                       break;
+                   }
+               }
+           } finally {
+               if (cursor != null) {
+                   cursor.close();
+               }
+           }
+           if (!found) {
+               db.execSQL("ALTER TABLE " + table + " ADD COLUMN " + column + " " + type);
+           }
+       }
+
+       private void seedCategories(SQLiteDatabase db) {
+           Cursor cursor = db.rawQuery("SELECT COUNT(*) FROM " + NotePad.Categories.TABLE_NAME,
+                   null);
+           int count = 0;
+           try {
+               if (cursor.moveToFirst()) {
+                   count = cursor.getInt(0);
+               }
+           } finally {
+               cursor.close();
+           }
+           if (count > 0) {
+               return;
+           }
+           insertCategory(db, "学习", 0xFF1D6FE0, 0);
+           insertCategory(db, "生活", 0xFF159C78, 1);
+           insertCategory(db, "工作", 0xFFC07A12, 2);
+           insertCategory(db, "灵感", 0xFFC13B7A, 3);
+       }
+
+       private void insertCategory(SQLiteDatabase db, String name, int color, int sort) {
+           ContentValues values = new ContentValues();
+           values.put(NotePad.Categories.COLUMN_NAME_NAME, name);
+           values.put(NotePad.Categories.COLUMN_NAME_COLOR, color);
+           values.put(NotePad.Categories.COLUMN_NAME_SORT, sort);
+           db.insert(NotePad.Categories.TABLE_NAME, null, values);
+       }
+
        /**
-        *
-        * Demonstrates that the provider must consider what happens when the
-        * underlying datastore is changed. In this sample, the database is upgraded the database
-        * by destroying the existing data.
-        * A real application should upgrade the database in place.
+        * 首次安装时放三条示例笔记，方便直接看到列表、清单与时间戳的效果。
         */
-       @Override
-       public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
+       private void seedSampleNotes(SQLiteDatabase db) {
+           long now = System.currentTimeMillis();
+           long study = categoryId(db, "学习");
+           long work = categoryId(db, "工作");
+           long idea = categoryId(db, "灵感");
 
-           // Logs that the database is being upgraded
-           Log.w(TAG, "Upgrading database from version " + oldVersion + " to "
-                   + newVersion + ", which will destroy all old data");
+           ContentValues values = new ContentValues();
+           values.put(NotePad.Notes.COLUMN_NAME_TITLE, "欢迎来到 SEES 笔记");
+           values.put(NotePad.Notes.COLUMN_NAME_NOTE,
+                   "这是一条示例笔记。\n\n"
+                           + "· 列表页可按标题或内容搜索\n"
+                           + "· 长按笔记可以复制或删除\n"
+                           + "· 右上角的「更多」菜单可以管理分类\n"
+                           + "· 点击右上角「＋」可以创建文本、清单或图片笔记");
+           values.put(NotePad.Notes.COLUMN_NAME_CREATE_DATE, now - 2 * 3600_000L);
+           values.put(NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE, now - 55 * 60_000L);
+           values.put(NotePad.Notes.COLUMN_NAME_CATEGORY_ID, study);
+           values.put(NotePad.Notes.COLUMN_NAME_TYPE, NotePad.Notes.TYPE_TEXT);
+           values.put(NotePad.Notes.COLUMN_NAME_CHECK_ITEMS, "[]");
+           db.insert(NotePad.Notes.TABLE_NAME, null, values);
 
-           // Kills the table and existing data
-           db.execSQL("DROP TABLE IF EXISTS notes");
+           values = new ContentValues();
+           values.put(NotePad.Notes.COLUMN_NAME_TITLE, "今日行动清单");
+           values.put(NotePad.Notes.COLUMN_NAME_NOTE, "");
+           values.put(NotePad.Notes.COLUMN_NAME_CREATE_DATE, now - 26 * 3600_000L);
+           values.put(NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE, now - 3 * 3600_000L);
+           values.put(NotePad.Notes.COLUMN_NAME_CATEGORY_ID, work);
+           values.put(NotePad.Notes.COLUMN_NAME_TYPE, NotePad.Notes.TYPE_CHECKLIST);
+           values.put(NotePad.Notes.COLUMN_NAME_CHECK_ITEMS,
+                   "[{\"text\":\"整理作战记录\",\"done\":true},"
+                           + "{\"text\":\"复习 ContentProvider 的 CRUD\",\"done\":false},"
+                           + "{\"text\":\"给笔记列表加上时间戳\",\"done\":true}]");
+           db.insert(NotePad.Notes.TABLE_NAME, null, values);
 
-           // Recreates the database with a new version
-           onCreate(db);
+           values = new ContentValues();
+           values.put(NotePad.Notes.COLUMN_NAME_TITLE, "灵感碎片");
+           values.put(NotePad.Notes.COLUMN_NAME_NOTE,
+                   "「时间永远在流动，而记录让它留下痕迹。」\n\n"
+                           + "试着把每天想记住的一点点写下来，哪怕只有一行。");
+           values.put(NotePad.Notes.COLUMN_NAME_CREATE_DATE, now - 50 * 3600_000L);
+           values.put(NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE, now - 30 * 3600_000L);
+           values.put(NotePad.Notes.COLUMN_NAME_CATEGORY_ID, idea);
+           values.put(NotePad.Notes.COLUMN_NAME_TYPE, NotePad.Notes.TYPE_TEXT);
+           values.put(NotePad.Notes.COLUMN_NAME_CHECK_ITEMS, "[]");
+           db.insert(NotePad.Notes.TABLE_NAME, null, values);
+       }
+
+       private long categoryId(SQLiteDatabase db, String name) {
+           Cursor cursor = db.query(NotePad.Categories.TABLE_NAME,
+                   new String[] { NotePad.Categories._ID },
+                   NotePad.Categories.COLUMN_NAME_NAME + " = ?",
+                   new String[] { name }, null, null, null);
+           long id = 0;
+           try {
+               if (cursor.moveToFirst()) {
+                   id = cursor.getLong(0);
+               }
+           } finally {
+               cursor.close();
+           }
+           return id;
        }
    }
 
@@ -254,7 +424,6 @@ public class NotePadProvider extends ContentProvider implements PipeDataWriter<C
 
        // Constructs a new query builder and sets its table name
        SQLiteQueryBuilder qb = new SQLiteQueryBuilder();
-       qb.setTables(NotePad.Notes.TABLE_NAME);
 
        /**
         * Choose the projection and adjust the "where" clause based on URI pattern-matching.
@@ -262,6 +431,7 @@ public class NotePadProvider extends ContentProvider implements PipeDataWriter<C
        switch (sUriMatcher.match(uri)) {
            // If the incoming URI is for notes, chooses the Notes projection
            case NOTES:
+               qb.setTables(NotePad.Notes.TABLE_NAME);
                qb.setProjectionMap(sNotesProjectionMap);
                break;
 
@@ -270,6 +440,7 @@ public class NotePadProvider extends ContentProvider implements PipeDataWriter<C
             * it selects that single note
             */
            case NOTE_ID:
+               qb.setTables(NotePad.Notes.TABLE_NAME);
                qb.setProjectionMap(sNotesProjectionMap);
                qb.appendWhere(
                    NotePad.Notes._ID +    // the name of the ID column
@@ -280,7 +451,21 @@ public class NotePadProvider extends ContentProvider implements PipeDataWriter<C
 
            case LIVE_FOLDER_NOTES:
                // If the incoming URI is from a live folder, chooses the live folder projection.
+               qb.setTables(NotePad.Notes.TABLE_NAME);
                qb.setProjectionMap(sLiveFolderProjectionMap);
+               break;
+
+           case CATEGORIES:
+               qb.setTables(NotePad.Categories.TABLE_NAME);
+               qb.setProjectionMap(sCategoriesProjectionMap);
+               break;
+
+           case CATEGORY_ID:
+               qb.setTables(NotePad.Categories.TABLE_NAME);
+               qb.setProjectionMap(sCategoriesProjectionMap);
+               qb.appendWhere(
+                   NotePad.Categories._ID + "=" +
+                   uri.getPathSegments().get(NotePad.Categories.CATEGORY_ID_PATH_POSITION));
                break;
 
            default:
@@ -288,11 +473,12 @@ public class NotePadProvider extends ContentProvider implements PipeDataWriter<C
                throw new IllegalArgumentException("Unknown URI " + uri);
        }
 
-
        String orderBy;
        // If no sort order is specified, uses the default
        if (TextUtils.isEmpty(sortOrder)) {
-           orderBy = NotePad.Notes.DEFAULT_SORT_ORDER;
+           orderBy = (sUriMatcher.match(uri) == CATEGORIES || sUriMatcher.match(uri) == CATEGORY_ID)
+                   ? NotePad.Categories.DEFAULT_SORT_ORDER
+                   : NotePad.Notes.DEFAULT_SORT_ORDER;
        } else {
            // otherwise, uses the incoming sort order
            orderBy = sortOrder;
@@ -345,6 +531,12 @@ public class NotePadProvider extends ContentProvider implements PipeDataWriter<C
            // If the pattern is for note IDs, returns the note ID content type.
            case NOTE_ID:
                return NotePad.Notes.CONTENT_ITEM_TYPE;
+
+           case CATEGORIES:
+               return NotePad.Categories.CONTENT_TYPE;
+
+           case CATEGORY_ID:
+               return NotePad.Categories.CONTENT_ITEM_TYPE;
 
            // If the URI pattern doesn't match any permitted patterns, throws an exception.
            default:
@@ -497,9 +689,11 @@ public class NotePadProvider extends ContentProvider implements PipeDataWriter<C
      */
     @Override
     public Uri insert(Uri uri, ContentValues initialValues) {
-
-        // Validates the incoming URI. Only the full provider URI is allowed for inserts.
-        if (sUriMatcher.match(uri) != NOTES) {
+        int match = sUriMatcher.match(uri);
+        if (match == CATEGORIES) {
+            return insertCategory(uri, initialValues);
+        }
+        if (match != NOTES) {
             throw new IllegalArgumentException("Unknown URI " + uri);
         }
 
@@ -531,13 +725,28 @@ public class NotePadProvider extends ContentProvider implements PipeDataWriter<C
 
         // If the values map doesn't contain a title, sets the value to the default title.
         if (values.containsKey(NotePad.Notes.COLUMN_NAME_TITLE) == false) {
-            Resources r = Resources.getSystem();
-            values.put(NotePad.Notes.COLUMN_NAME_TITLE, r.getString(android.R.string.untitled));
+            values.put(NotePad.Notes.COLUMN_NAME_TITLE, getContext().getString(R.string.untitled));
         }
 
         // If the values map doesn't contain note text, sets the value to an empty string.
         if (values.containsKey(NotePad.Notes.COLUMN_NAME_NOTE) == false) {
             values.put(NotePad.Notes.COLUMN_NAME_NOTE, "");
+        }
+
+        if (values.containsKey(NotePad.Notes.COLUMN_NAME_CATEGORY_ID) == false) {
+            values.put(NotePad.Notes.COLUMN_NAME_CATEGORY_ID, NotePad.Categories.UNCATEGORIZED_ID);
+        }
+
+        if (values.containsKey(NotePad.Notes.COLUMN_NAME_TYPE) == false) {
+            values.put(NotePad.Notes.COLUMN_NAME_TYPE, NotePad.Notes.TYPE_TEXT);
+        }
+
+        if (values.containsKey(NotePad.Notes.COLUMN_NAME_CHECK_ITEMS) == false) {
+            values.put(NotePad.Notes.COLUMN_NAME_CHECK_ITEMS, "[]");
+        }
+
+        if (values.containsKey(NotePad.Notes.COLUMN_NAME_BACKGROUND) == false) {
+            values.put(NotePad.Notes.COLUMN_NAME_BACKGROUND, 0);
         }
 
         // Opens the database object in "write" mode.
@@ -564,6 +773,48 @@ public class NotePadProvider extends ContentProvider implements PipeDataWriter<C
 
         // If the insert didn't succeed, then the rowID is <= 0. Throws an exception.
         throw new SQLException("Failed to insert row into " + uri);
+    }
+
+    private Uri insertCategory(Uri uri, ContentValues initialValues) {
+        ContentValues values = initialValues == null
+                ? new ContentValues() : new ContentValues(initialValues);
+
+        String name = values.getAsString(NotePad.Categories.COLUMN_NAME_NAME);
+        if (TextUtils.isEmpty(name == null ? null : name.trim())) {
+            values.put(NotePad.Categories.COLUMN_NAME_NAME, "新分类");
+        }
+        if (!values.containsKey(NotePad.Categories.COLUMN_NAME_COLOR)) {
+            values.put(NotePad.Categories.COLUMN_NAME_COLOR, 0xFF1D6FE0);
+        }
+
+        SQLiteDatabase db = mOpenHelper.getWritableDatabase();
+        if (!values.containsKey(NotePad.Categories.COLUMN_NAME_SORT)) {
+            values.put(NotePad.Categories.COLUMN_NAME_SORT, nextCategorySort(db));
+        }
+
+        long rowId = db.insert(NotePad.Categories.TABLE_NAME, null, values);
+        if (rowId > 0) {
+            Uri categoryUri = ContentUris.withAppendedId(
+                    NotePad.Categories.CONTENT_ID_URI_BASE, rowId);
+            getContext().getContentResolver().notifyChange(categoryUri, null);
+            return categoryUri;
+        }
+        throw new SQLException("Failed to insert category into " + uri);
+    }
+
+    private int nextCategorySort(SQLiteDatabase db) {
+        Cursor cursor = db.rawQuery("SELECT COALESCE(MAX("
+                + NotePad.Categories.COLUMN_NAME_SORT + "), -1) + 1 FROM "
+                + NotePad.Categories.TABLE_NAME, null);
+        int sort = 0;
+        try {
+            if (cursor.moveToFirst()) {
+                sort = cursor.getInt(0);
+            }
+        } finally {
+            cursor.close();
+        }
+        return sort;
     }
 
     /**
@@ -630,19 +881,61 @@ public class NotePadProvider extends ContentProvider implements PipeDataWriter<C
                 );
                 break;
 
+            case CATEGORIES:
+                count = db.delete(NotePad.Categories.TABLE_NAME, where, whereArgs);
+                reassignOrphanNotes(db);
+                notifyCategoryChange(uri);
+                break;
+
+            case CATEGORY_ID:
+                finalWhere = NotePad.Categories._ID + " = "
+                        + uri.getPathSegments().get(NotePad.Categories.CATEGORY_ID_PATH_POSITION);
+                if (where != null) {
+                    finalWhere = finalWhere + " AND " + where;
+                }
+                // 被删除分类下的笔记移动到「未分类」
+                ContentValues moved = new ContentValues();
+                moved.put(NotePad.Notes.COLUMN_NAME_CATEGORY_ID, NotePad.Categories.UNCATEGORIZED_ID);
+                db.update(NotePad.Notes.TABLE_NAME, moved,
+                        NotePad.Notes.COLUMN_NAME_CATEGORY_ID + " = "
+                                + uri.getPathSegments().get(
+                                        NotePad.Categories.CATEGORY_ID_PATH_POSITION),
+                        null);
+                count = db.delete(NotePad.Categories.TABLE_NAME, finalWhere, whereArgs);
+                notifyCategoryChange(uri);
+                break;
+
             // If the incoming pattern is invalid, throws an exception.
             default:
                 throw new IllegalArgumentException("Unknown URI " + uri);
         }
 
-        /*Gets a handle to the content resolver object for the current context, and notifies it
-         * that the incoming URI changed. The object passes this along to the resolver framework,
-         * and observers that have registered themselves for the provider are notified.
-         */
-        getContext().getContentResolver().notifyChange(uri, null);
+        if (sUriMatcher.match(uri) == NOTES || sUriMatcher.match(uri) == NOTE_ID) {
+            /*Gets a handle to the content resolver object for the current context, and notifies it
+             * that the incoming URI changed. The object passes this along to the resolver framework,
+             * and observers that have registered themselves for the provider are notified.
+             */
+            getContext().getContentResolver().notifyChange(uri, null);
+        }
 
         // Returns the number of rows deleted.
         return count;
+    }
+
+    private void reassignOrphanNotes(SQLiteDatabase db) {
+        ContentValues values = new ContentValues();
+        values.put(NotePad.Notes.COLUMN_NAME_CATEGORY_ID, NotePad.Categories.UNCATEGORIZED_ID);
+        db.update(NotePad.Notes.TABLE_NAME, values,
+                NotePad.Notes.COLUMN_NAME_CATEGORY_ID + " <> 0 AND "
+                        + NotePad.Notes.COLUMN_NAME_CATEGORY_ID + " NOT IN (SELECT "
+                        + NotePad.Categories._ID + " FROM " + NotePad.Categories.TABLE_NAME + ")",
+                null);
+    }
+
+    private void notifyCategoryChange(Uri uri) {
+        getContext().getContentResolver().notifyChange(uri, null);
+        getContext().getContentResolver().notifyChange(NotePad.Categories.CONTENT_URI, null);
+        getContext().getContentResolver().notifyChange(NotePad.Notes.CONTENT_URI, null);
     }
 
     /**
@@ -723,16 +1016,34 @@ public class NotePadProvider extends ContentProvider implements PipeDataWriter<C
                                               // null if the values are in the where argument.
                 );
                 break;
+
+            case CATEGORIES:
+                count = db.update(NotePad.Categories.TABLE_NAME, values, where, whereArgs);
+                notifyCategoryChange(uri);
+                break;
+
+            case CATEGORY_ID:
+                finalWhere = NotePad.Categories._ID + " = "
+                        + uri.getPathSegments().get(NotePad.Categories.CATEGORY_ID_PATH_POSITION);
+                if (where != null) {
+                    finalWhere = finalWhere + " AND " + where;
+                }
+                count = db.update(NotePad.Categories.TABLE_NAME, values, finalWhere, whereArgs);
+                notifyCategoryChange(uri);
+                break;
+
             // If the incoming pattern is invalid, throws an exception.
             default:
                 throw new IllegalArgumentException("Unknown URI " + uri);
         }
 
-        /*Gets a handle to the content resolver object for the current context, and notifies it
-         * that the incoming URI changed. The object passes this along to the resolver framework,
-         * and observers that have registered themselves for the provider are notified.
-         */
-        getContext().getContentResolver().notifyChange(uri, null);
+        if (sUriMatcher.match(uri) == NOTES || sUriMatcher.match(uri) == NOTE_ID) {
+            /*Gets a handle to the content resolver object for the current context, and notifies it
+             * that the incoming URI changed. The object passes this along to the resolver framework,
+             * and observers that have registered themselves for the provider are notified.
+             */
+            getContext().getContentResolver().notifyChange(uri, null);
+        }
 
         // Returns the number of rows updated.
         return count;

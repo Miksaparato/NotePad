@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 浅色主色：纸白底 + 深蓝文字 + P3 蓝强调色 -->
+    <color name="p3r_bg">#F3F6FC</color>
+    <color name="p3r_bg_alt">#E6EEFA</color>
+    <color name="p3r_surface">#FFFFFF</color>
+    <color name="p3r_ink">#12203A</color>
+    <color name="p3r_ink_soft">#4E6079</color>
+    <color name="p3r_ink_faint">#90A1B8</color>
+    <color name="p3r_line">#D6E2F4</color>
+    <color name="p3r_blue">#1D4ED8</color>
+    <color name="p3r_blue_dark">#14379C</color>
+    <color name="p3r_blue_soft">#E9F0FF</color>
+
+    <color name="p3r_cyan">#0E7FB8</color>
+    <color name="p3r_cyan_dim">#4F7FA6</color>
+    <color name="p3r_red">#D92E4A</color>
+    <color name="p3r_white">#FFFFFF</color>
+    <color name="p3r_text_dim">#5A6B85</color>
+    <color name="p3r_text_faint">#93A4BC</color>
+    <color name="p3r_amber">#B87414</color>
+    <color name="p3r_green">#12876A</color>
+    <color name="p3r_pink">#C2417E</color>
+    <color name="p3r_scrim">#F2F3F6FC</color>
+    <color name="p3r_transparent">#00000000</color>
+</resources>

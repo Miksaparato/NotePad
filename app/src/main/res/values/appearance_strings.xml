@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="menu_appearance">外观设置</string>
+    <string name="appearance_title">APPEARANCE</string>
+    <string name="appearance_subtitle">外观设置 / CUSTOMIZE</string>
+    <string name="appearance_background">背景 / BACKGROUND</string>
+    <string name="appearance_background_note">背景 / 当前笔记</string>
+    <string name="appearance_font">字体 / FONT</string>
+    <string name="appearance_hint_note">背景只作用于当前笔记；字体设置会应用到全部笔记与列表。只有点击右上角「完成」才会保存，返回将放弃本次修改。</string>
+    <string name="appearance_hint_font">字体设置会应用到全部笔记与列表；背景可在编辑笔记时单独设置。只有点击「完成」才会保存，返回将放弃本次修改。</string>
+    <string name="bg_name_cream">米白</string>
+    <string name="bg_name_blue">雾蓝</string>
+    <string name="bg_name_mint">浅青</string>
+    <string name="bg_name_gray">浅灰</string>
+    <string name="bg_name_lilac">淡紫</string>
+    <string name="font_name_default">默认</string>
+    <string name="font_name_serif">衬线</string>
+    <string name="font_name_mono">等宽</string>
+    <string name="font_name_light">纤细</string>
+    <string name="font_name_condensed">紧凑</string>
+    <string name="font_preview">Aa 笔记正文 Abc 123</string>
+    <string name="done_label">完成</string>
+    <string name="choose_category">选择分类</string>
+    <string name="word_count">%1$d 字</string>
+    <string name="tool_font">字体</string>
+    <string name="tool_background">背景</string>
+    <string name="tool_text">文本</string>
+    <string name="tool_checklist">清单</string>
+    <string name="tool_image">图片</string>
+    <string name="tool_categories">分类</string>
+</resources>

@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/p3r_bg">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="10dp"
+            android:paddingTop="10dp"
+            android:paddingEnd="14dp">
+
+            <ImageButton
+                android:id="@+id/cat_btn_back"
+                android:layout_width="46dp"
+                android:layout_height="46dp"
+                android:background="@null"
+                android:contentDescription="@string/cd_back"
+                android:padding="13dp"
+                android:src="@drawable/ic_back"
+                android:tint="@color/p3r_ink" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    style="@style/P3R.Label"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/category_manager_subtitle" />
+
+                <TextView
+                    android:id="@+id/cat_title"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:includeFontPadding="false"
+                    android:text="@string/category_manager_title"
+                    android:textColor="@color/p3r_ink"
+                    android:textSize="32sp"
+                    android:textStyle="bold|italic" />
+            </LinearLayout>
+
+            <ImageButton
+                android:id="@+id/cat_add"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="@null"
+                android:contentDescription="@string/category_add"
+                android:padding="12dp"
+                android:src="@drawable/ic_add"
+                android:tint="@color/p3r_blue" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/cat_meta"
+            style="@style/P3R.Meta"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="20dp"
+            android:layout_marginTop="10dp"
+            android:layout_marginEnd="20dp" />
+
+        <ListView
+            android:id="@+id/cat_list"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="6dp"
+            android:layout_weight="1"
+            android:clipToPadding="false"
+            android:divider="@null"
+            android:dividerHeight="0dp"
+            android:listSelector="@android:color/transparent"
+            android:paddingTop="6dp"
+            android:paddingBottom="30dp"
+            android:scrollbars="none" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/cat_empty"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:gravity="center"
+        android:padding="32dp"
+        android:text="@string/category_empty"
+        android:textColor="@color/p3r_ink_soft"
+        android:textSize="13sp"
+        android:visibility="gone" />
+</FrameLayout>

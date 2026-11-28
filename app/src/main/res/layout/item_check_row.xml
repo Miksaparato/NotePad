@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingTop="2dp"
+    android:paddingBottom="2dp">
+
+    <CheckBox
+        android:id="@+id/check_box"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:background="@null"
+        android:button="@drawable/checkbox_p3r"
+        android:contentDescription="@string/type_checklist"
+        android:gravity="center"
+        android:padding="9dp" />
+
+    <EditText
+        android:id="@+id/check_text"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:background="@null"
+        android:hint="@string/hint_check_item"
+        android:inputType="textCapSentences"
+        android:maxLines="1"
+        android:paddingStart="4dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="8dp"
+        android:paddingBottom="10dp"
+        android:textColor="@color/p3r_ink"
+        android:textColorHint="@color/p3r_ink_faint"
+        android:textSize="15sp" />
+
+    <ImageButton
+        android:id="@+id/btn_remove_check"
+        android:layout_width="38dp"
+        android:layout_height="38dp"
+        android:background="@null"
+        android:contentDescription="@string/action_delete"
+        android:padding="10dp"
+        android:src="@drawable/ic_close"
+        android:tint="@color/p3r_ink_faint" />
+</LinearLayout>
